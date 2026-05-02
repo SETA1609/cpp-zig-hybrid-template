@@ -23,9 +23,9 @@ C and C++ live in separate directories so the build script can apply the right c
 
 The whole build is driven by `build.zig`. If you've used CMake, think of `build.zig` as the equivalent of `CMakeLists.txt` — except it's written in plain Zig, not a custom DSL.
 
-1. **`build.zig` declares the executable.** It creates an artifact named `demo` whose Zig entry point is `src/main.zig`.
-2. **C and C++ sources are discovered automatically.** `getFilesFromDir` recursively walks `src/c/` and `src/cpp/`, collects the `.c` and `.cpp` files, and feeds each list to `exe.addCSourceFiles(...)` with the appropriate flags (`-std=c23` for C, `-std=c++23` for C++, plus `-Wall -Wextra -pedantic`).
-3. **libc and libc++ are linked** with `exe.linkLibC()` and `exe.linkLibCpp()`, so the standard libraries are available at runtime.
+1. **`build.zig` declares a Module and an executable.** A `Module` is created via `b.createModule(...)` to hold the Zig root file, the target/optimize options, and the libc/libc++ linkage settings. The executable named `demo` is then built from that module via `b.addExecutable(.{ .root_module = exe_mod, ... })`.
+2. **C and C++ sources are discovered automatically.** `getFilesFromDir` recursively walks `src/c/` and `src/cpp/`, collects the `.c` and `.cpp` files, and feeds each list to `exe_mod.addCSourceFiles(...)` with the appropriate flags (`-std=c23` for C, `-std=c++23` for C++, plus `-Wall -Wextra -pedantic`). In Zig 0.16 these calls go on the Module, not on the compile step.
+3. **libc and libc++ are linked** by setting `link_libc = true` and `link_libcpp = true` on the Module's create options, so the standard libraries are available at runtime.
 4. **Cross-language calls** work through the C ABI:
    - In `main.zig`, foreign functions are declared with `extern fn greetFromC() void;` and `extern fn greetFromCpp() void;`.
    - The C function is just a normal C symbol.
@@ -135,7 +135,7 @@ This project uses Zig's build system in place of the usual C/C++ toolchain. The 
 ### Cons
 
 - **Tiny ecosystem.** Almost no upstream C/C++ library ships a `build.zig`. Most assume CMake, autotools, or Make. Pulling in a non-trivial dependency often means writing a `build.zig` shim for it yourself.
-- **Pre-1.0.** Zig's build API still changes between releases (e.g. function renames between 0.13 and 0.14). Code that compiles today may need small fixes after a Zig upgrade. CMake, by contrast, has decades of stability.
+- **Pre-1.0.** Zig's build API still changes between releases — the 0.15 → 0.16 jump alone moved C/C++ sources and libc linkage onto Modules, threaded an explicit `Io` interface through every filesystem call, switched `ArrayList` to unmanaged-by-default, and changed the signature of `pub fn main`. Code that compiles today may need a small migration after a Zig upgrade. CMake, by contrast, has decades of stability.
 - **Less community knowledge.** Stack Overflow, vendor docs, and AI training data lean *heavily* CMake/Make. When something breaks, error messages are harder to search for.
 - **Tooling integration is thinner.** CMake produces a `compile_commands.json` (used by clangd, IDEs, static analyzers) as a first-class output. Zig can produce one via `zig build --verbose` post-processing, but it's not as smooth. CTest, CPack, and CDash have no direct Zig analogs.
 - **You're tied to Zig's bundled LLVM/Clang.** If you specifically need MSVC, GCC, or a vendor-specific compiler, Zig's toolchain doesn't help.
