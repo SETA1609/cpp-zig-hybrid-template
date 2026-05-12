@@ -21,8 +21,9 @@ const cpp_suffix = ".cpp";
 // `path_to_c` is compiled as C; anything ending in `cpp_suffix` under
 // `path_to_cpp` is compiled as C++. Subdirectories are walked recursively,
 // so e.g. `src/c/util/foo.c` is picked up automatically.
-const path_to_c = "src/c";
-const path_to_cpp = "src/cpp";
+const c_dir = "src/c";
+const cpp_dir = "src/cpp";
+const main_file = "src/main.zig";
 
 // Compiler flags forwarded to Zig's bundled Clang frontend. `++` is Zig's
 // compile-time array-concatenation operator, so `c_flags` ends up as
@@ -32,6 +33,11 @@ const c_flags = [_][]const u8{"-std=c23"} ++ base_flags;
 // Bump this when Zig's bundled Clang gains better C++26 support.
 const cpp_flags = [_][]const u8{"-std=c++23"} ++ base_flags;
 
+const static_libs = [_][]const u8{};
+const system_libs = [_][]const u8{};
+const dynamic_libs = [_][]const u8{};
+
+const project_name = "MyDemoProject";
 // --- Source discovery -----------------------------------------------------
 
 /// Returns true if `file` ends with any of the given `extensions`.
@@ -80,6 +86,28 @@ fn getFilesFromDir(
     return list.toOwnedSlice(allocator);
 }
 
+// adds libraris to the compile code
+fn addLibs(exe_mod: *std.Build.Module) void {
+    if (system_libs.len > 0) {
+        for (system_libs) |lib| {
+            exe_mod.linkSystemLibrary(lib, .{});
+        }
+    }
+
+    if (static_libs.len > 0) {
+        for (static_libs) |lib| {
+            // add static_libs by lib
+
+        }
+    }
+
+    if (dynamic_libs.len > 0) {
+        for (dynamic_libs) |lib| {
+            // add dy   dynamic_libs by lib
+        }
+    }
+}
+
 // --- Build entry point ----------------------------------------------------
 // `zig build` calls this function once. It does not compile anything
 // directly — instead it describes a graph of build steps (compile, link,
@@ -98,16 +126,16 @@ pub fn build(b: *std.Build) void {
     // (or any subdirectory of those) and it gets picked up automatically
     // on the next `zig build`. Failure to read the directory is fatal —
     // there is no useful recovery in a build script, so we panic.
-    const c_sources = getFilesFromDir(b.graph.io, b.allocator, path_to_c, &.{c_suffix}) catch |err|
-        std.debug.panic("Failed to scan {s}: {s}", .{ path_to_c, @errorName(err) });
-    const cpp_sources = getFilesFromDir(b.graph.io, b.allocator, path_to_cpp, &.{cpp_suffix}) catch |err|
-        std.debug.panic("Failed to scan {s}: {s}", .{ path_to_cpp, @errorName(err) });
+    const c_sources = getFilesFromDir(b.graph.io, b.allocator, c_dir, &.{c_suffix}) catch |err|
+        std.debug.panic("Failed to scan {s}: {s}", .{ c_dir, @errorName(err) });
+    const cpp_sources = getFilesFromDir(b.graph.io, b.allocator, cpp_dir, &.{cpp_suffix}) catch |err|
+        std.debug.panic("Failed to scan {s}: {s}", .{ cpp_dir, @errorName(err) });
 
     // Build a Module that owns the root Zig file plus all C/C++ sources.
     // In modern Zig (0.14+) C/C++ files and libc/libc++ linkage are
     // attached to a Module, not directly to the executable.
     const exe_mod = b.createModule(.{
-        .root_source_file = b.path("src/main.zig"),
+        .root_source_file = b.path(main_file),
         .target = target,
         .optimize = optimize,
         // Link libc for things like `printf`, and libc++ for `std::cout`
@@ -131,10 +159,12 @@ pub fn build(b: *std.Build) void {
         .flags = &cpp_flags,
     });
 
+    addStaticLibs(exe_mod);
+
     // The artifact this build produces: a binary called `demo`, built
     // from the module above.
     const exe = b.addExecutable(.{
-        .name = "demo",
+        .name = project_name,
         .root_module = exe_mod,
     });
 
